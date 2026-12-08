@@ -1,13 +1,7 @@
 "use client";
 
-import {
-  CalendarDays,
-  Flag,
-  LayoutDashboard,
-  Menu,
-  Upload,
-  X,
-} from "lucide-react";
+import { CalendarDays, LayoutDashboard, Menu, Upload, X } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -17,6 +11,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import flightPath from "../app/icon.png";
 
 type Theme = "system" | "light" | "dark";
 
@@ -123,8 +118,14 @@ export function AppShell({ children }: { children: ReactNode }) {
       <header className="app-header">
         <div className="page-width header-inner">
           <Link className="brand" href="/">
-            <span className="brand-mark" aria-hidden="true">
-              <Flag size={17} />
+            <span className="brand-mark overflow-hidden" aria-hidden="true">
+              <Image
+                src={flightPath}
+                alt=""
+                width={30}
+                height={30}
+                unoptimized
+              />
             </span>
             ClubCurve
           </Link>
