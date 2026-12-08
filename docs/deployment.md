@@ -38,3 +38,9 @@ Open `http://<configured-address>:<published-port>` and check `/api/health`. A h
 To upgrade, keep `GOLF_DATA_DIR` pointed at the same storage directory and run the same `up -d --build --wait` command from the updated working tree. The container applies pending migrations before serving requests. Stop and investigate a failed migration using the logs before retrying. Keep a single running application instance per data directory.
 
 The data directory holds `db/golf.db` and the hashed originals under `imports/`. Preserve both when moving the instance. For an online snapshot of a live SQLite database, use the [SQLite backup API](https://www.sqlite.org/backup.html). Automated backup and restore commands are planned for the operational hardening phase.
+
+## Build an image for the UGOS Docker app
+
+With Docker and Buildx installed, run `./build.sh` from the repository root. It builds the checked-in commit (`HEAD`) for a Linux x86-64 NAS, tags the image `clubcurve:<commit>`, and saves `dist/clubcurve-<commit>-amd64.tar`.
+
+For a project using an imported image, upload the archive in UGOS Files, then import it under **Docker → Image → Local → New Image → From NAS**. Update the project's `image:` tag and redeploy with the same data volume and port bindings.
