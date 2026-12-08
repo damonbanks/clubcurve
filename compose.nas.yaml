@@ -1,0 +1,7 @@
+services:
+  golf-analytics:
+    ports:
+      - target: 3000
+        published: "${GOLF_PORT:-3000}"
+        host_ip: "${GOLF_TAILSCALE_IP:?Set GOLF_TAILSCALE_IP to the NAS Tailscale IPv4 address}"
+        protocol: tcp

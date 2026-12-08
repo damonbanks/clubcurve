@@ -1,0 +1,14 @@
+.git
+.next
+node_modules
+coverage
+playwright-report
+test-results
+.env*
+data
+src/generated/prisma
+**/*.csv
+!tests/fixtures/**/*.csv
+**/*.db
+**/*.db-shm
+**/*.db-wal

@@ -1,0 +1,326 @@
+import { readFile } from "node:fs/promises";
+import { TZDate } from "@date-fns/tz";
+import { format, subDays } from "date-fns";
+import { expect, test, type Page } from "@playwright/test";
+
+const syntheticPath = "tests/fixtures/imports/square/synthetic-round.csv";
+
+async function preview(page: Page, filename: string, bytes: Buffer) {
+  await page.goto("/imports");
+  await page
+    .getByLabel("Square Golf CSV files")
+    .setInputFiles({ name: filename, mimeType: "text/csv", buffer: bytes });
+  await expect(
+    page.getByRole("heading", { name: "Review import" }),
+  ).toBeVisible();
+}
+
+test("imports a session, discovers clubs and replays the same file without writes", async ({
+  page,
+}) => {
+  const privatePath = process.env.SQUARE_SAMPLE_PATH;
+  const localToday = new TZDate(Date.now(), "America/Denver");
+  const bytes = privatePath
+    ? await readFile(privatePath)
+    : Buffer.from(
+        (await readFile(syntheticPath, "utf8")).replace(
+          /Dates,[^\r\n,]+/,
+          `Dates,09:10 ${format(subDays(localToday, 1), "d MMM. yyyy")}`,
+        ),
+      );
+  const expectedCount = privatePath ? 60 : 3;
+  await preview(page, "range.csv", bytes);
+  await expect(
+    page.getByRole("combobox", { name: "Club mapping for 7 Iron" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Import session", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Import complete" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("status").getByText(String(expectedCount), { exact: true }),
+  ).toBeVisible();
+  const sessionLink = await page
+    .getByRole("link", { name: "View session" })
+    .getAttribute("href");
+  await page.getByRole("link", { name: "View session" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Session summary" }),
+  ).toBeVisible();
+  await expect(page.getByRole("table")).toHaveCount(0);
+
+  await preview(page, "renamed.csv", bytes);
+  await page.getByRole("button", { name: "Re-import file" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Import complete" }),
+  ).toBeVisible();
+  await expect(
+    page.locator(".report-counts div").nth(0).locator("dd"),
+  ).toHaveText("0");
+  await expect(
+    page.locator(".report-counts div").nth(1).locator("dd"),
+  ).toHaveText("0");
+  await expect(
+    page.locator(".report-counts div").nth(2).locator("dd"),
+  ).toHaveText(String(expectedCount));
+  await expect(
+    page.getByRole("link", { name: "View session" }),
+  ).toHaveAttribute("href", sessionLink!);
+
+  const second = (await readFile(syntheticPath, "utf8"))
+    .replace(
+      /Dates,[^\r\n,]+/,
+      `Dates,09:10 ${format(localToday, "d MMM. yyyy")}`,
+    )
+    .replaceAll("P-Wedge", "Utility Iron");
+  await preview(page, "second-session.csv", Buffer.from(second));
+  await expect(
+    page.getByRole("combobox", { name: "Club mapping for Utility Iron" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Import session", exact: true })
+    .click();
+  await page.getByRole("link", { name: "View session" }).click();
+  await expect(
+    page.getByRole("list", { name: "Clubs and shot counts" }),
+  ).toContainText("Utility Iron");
+  await page.getByRole("link", { name: "View performance" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Club performance", exact: true }),
+  ).toBeVisible();
+  const clubs = page.getByRole("navigation", { name: "Club selection" });
+  await clubs.getByRole("link", { name: "Utility Iron", exact: true }).click();
+  const summary = page.getByRole("region", { name: "Utility Iron averages" });
+  await expect(summary).toContainText("1 shot");
+  const chart = page.getByRole("region", { name: "Distance over time" });
+  await expect(chart).toContainText("Average yards by day");
+  await expect(chart.locator(".recharts-bar-rectangle")).not.toHaveCount(0);
+  const range = page.getByRole("navigation", { name: "Date range" });
+  for (const [label, unit] of [
+    ["3 months", "week"],
+    ["6 months", "week"],
+    ["1 year", "month"],
+  ]) {
+    await range.getByRole("link", { name: label, exact: true }).click();
+    await expect(chart).toContainText(`Average yards by ${unit}`);
+    await expect(
+      clubs.getByRole("link", { name: "Utility Iron", exact: true }),
+    ).toHaveAttribute("aria-current", "true");
+  }
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(chart).toBeVisible();
+    const visibleMetrics = await page
+      .locator(".performance-metric")
+      .evaluateAll((cards) =>
+        cards.map((card) => card.getBoundingClientRect().toJSON()),
+      );
+    expect(visibleMetrics).toHaveLength(3);
+    expect(visibleMetrics[1].top).toBeGreaterThanOrEqual(
+      visibleMetrics[0].bottom,
+    );
+    expect(visibleMetrics[2].top).toBeGreaterThanOrEqual(
+      visibleMetrics[1].bottom,
+    );
+    expect((await summary.boundingBox())?.width).toBeGreaterThan(width - 40);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+  }
+  await expect(page.getByRole("table")).toHaveCount(0);
+});
+
+test("uses a dismissible navigation drawer on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+
+  const trigger = page.getByRole("button", { name: "Open navigation menu" });
+  const drawer = page.getByRole("dialog", { name: "Menu" });
+
+  await expect(
+    page.getByRole("navigation", { name: "Main navigation" }),
+  ).toHaveCount(0);
+  await trigger.click();
+  await expect(drawer).toBeVisible();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect(
+    drawer.getByRole("link", { name: "Performance" }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(
+    drawer.getByRole("combobox", { name: "Color theme" }),
+  ).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await page.mouse.click(8, 80);
+  await expect(drawer).toBeHidden();
+
+  await trigger.click();
+  await drawer.getByRole("link", { name: "Sessions", exact: true }).click();
+  await expect(page).toHaveURL(/\/sessions$/);
+  await expect(drawer).toBeHidden();
+
+  await trigger.click();
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await expect(drawer).toBeHidden();
+  await expect(trigger).toBeHidden();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", { name: "Sessions", exact: true }),
+  ).toBeVisible();
+});
+
+test("shows a desktop workspace and inspects chart dates by touch or keyboard", async ({
+  page,
+}) => {
+  const source = await readFile(syntheticPath, "utf8");
+  const now = new TZDate(Date.now(), "America/Denver");
+
+  for (const [offset, carry] of [
+    [4, "150"],
+    [2, "170"],
+  ] as const) {
+    const date = format(subDays(now, offset), "d MMM. yyyy");
+    const uploaded = source
+      .replace(/Dates,[^\r\n,]+/, `Dates,10:00 ${date}`)
+      .replaceAll("7 Iron", "Testing Hybrid")
+      .replace(",131.8,148.2,", `,${carry},190.0,`)
+      .replace(",139.9,", ",140.0,");
+    const response = await page.request.post("/api/imports/commit", {
+      multipart: {
+        file: {
+          name: `performance-${offset}.csv`,
+          mimeType: "text/csv",
+          buffer: Buffer.from(uploaded),
+        },
+        options: "{}",
+      },
+    });
+    expect(response.ok()).toBeTruthy();
+  }
+
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Club selection" })
+    .getByRole("link", { name: "Testing Hybrid" })
+    .click();
+  const chart = page.getByRole("region", { name: "Distance over time" });
+  const summary = page.getByRole("region", { name: "Testing Hybrid averages" });
+  const chartDate = chart.getByRole("combobox", { name: "Chart date" });
+  const earlier = format(subDays(now, 4), "yyyy-MM-dd");
+  const latest = format(subDays(now, 2), "yyyy-MM-dd");
+  await expect(chartDate).toHaveValue(latest);
+  await expect(chart.locator(".performance-date-values")).toContainText(
+    "155.0 yd",
+  );
+  expect((await chart.boundingBox())!.x).toBeLessThan(
+    (await summary.boundingBox())!.x,
+  );
+
+  await chartDate.focus();
+  await expect(chartDate).toBeFocused();
+  await chartDate.selectOption(earlier);
+  await expect(chartDate).toHaveValue(earlier);
+  await expect(chart.locator(".performance-date-values")).toContainText(
+    "145.0 yd",
+  );
+
+  await page.setViewportSize({ width: 375, height: 820 });
+  expect((await summary.boundingBox())!.y).toBeLessThan(
+    (await chart.boundingBox())!.y,
+  );
+  await chart.locator(`[data-bucket-key="${latest}"]`).first().click();
+  await expect(chartDate).toHaveValue(latest);
+  await expect(chart.locator(".performance-date-values")).toContainText(
+    "155.0 yd",
+  );
+});
+
+test("shows metrics with measured coverage and updates them with the club and period", async ({
+  page,
+}) => {
+  const today = new TZDate(Date.now(), "America/Denver");
+  const header =
+    "Club,Index,Ball Speed(mph),Club Speed(mph),Smash Factor,Carry(yd),Total(yd),Offline(yd),Club Path,Face Angle,Attack Angle,Dynamic Loft";
+  const sessions = [
+    {
+      offset: 1,
+      rows: [
+        "Metrics Iron,0,100,80,1.40,100,110,L8,L0,R0,0,0",
+        "Metrics Iron,1,120,80,0,120,120,R8,L0,L3,-5,21",
+        "Metrics Wedge,0,90,0,0,80,90,L4,L0,R0,0,0",
+      ],
+    },
+    {
+      offset: 45,
+      rows: ["Metrics Iron,0,110,0,0,140,138,R2,L1,R4,-3,23"],
+    },
+  ];
+  for (const { offset, rows } of sessions) {
+    const date = format(subDays(today, offset), "d MMM. yyyy");
+    const response = await page.request.post("/api/imports/commit", {
+      multipart: {
+        file: {
+          name: `metric-session-${offset}.csv`,
+          mimeType: "text/csv",
+          buffer: Buffer.from(
+            [`Dates,14:30 ${date},Place,Practice`, header, ...rows].join("\n"),
+          ),
+        },
+        options: "{}",
+      },
+    });
+    expect(response.ok()).toBeTruthy();
+  }
+
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.goto("/");
+  const clubs = page.getByRole("navigation", { name: "Club selection" });
+  await clubs.getByRole("link", { name: "Metrics Iron" }).click();
+  const accuracy = page.getByRole("region", {
+    name: "Accuracy and consistency",
+  });
+  const delivery = page.getByRole("region", { name: "Club delivery" });
+  const rows = page.locator(".performance-detail-metric");
+  const metric = (label: string) =>
+    rows.filter({ has: page.getByText(label, { exact: true }) });
+  await expect(accuracy).toBeVisible();
+  await expect(metric("Average miss distance")).toContainText("8.0 yd");
+  await expect(metric("Carry standard deviation")).toContainText("14.1 yd");
+  await expect(metric("Average face-to-path")).toContainText("-3.0°");
+  await expect(metric("Average face-to-path")).toContainText("1 of 2 shots");
+  await expect(metric("Face-to-path standard deviation")).toContainText(
+    "Unavailable",
+  );
+  await expect(metric("Average smash factor")).toContainText("1.45");
+  await expect(metric("Average smash factor")).toContainText(
+    "1 reported · 1 calculated",
+  );
+
+  await page.getByRole("link", { name: "3 months", exact: true }).click();
+  await expect(metric("Average face-to-path")).toContainText("1.0°");
+  await expect(metric("Average face-to-path")).toContainText("2 of 3 shots");
+  await expect(metric("Face-to-path standard deviation")).toContainText("5.7°");
+
+  await page.setViewportSize({ width: 320, height: 800 });
+  await clubs.getByRole("link", { name: "Metrics Wedge" }).click();
+  await expect(metric("Average face-to-path")).toContainText("Unavailable");
+  await expect(metric("Average face-to-path")).toContainText("0 of 1 shot");
+  await expect(delivery).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Distance over time" }),
+  ).toBeVisible();
+  expect((await delivery.boundingBox())!.y).toBeGreaterThan(
+    (await accuracy.boundingBox())!.y,
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+});

@@ -1,0 +1,62 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Shot {
+  id                   String   @id @default(uuid())
+  sessionId            String
+  sessionStartedAtUtc  DateTime
+  sessionEndedAtUtc    DateTime?
+  sourceTimezone       String
+  sessionType          String
+  sourceMode           String?
+  location             String?
+  notes                String?
+  sourceType           String
+  sourceName           String
+  clubId               String
+  clubName             String
+  sourceClubKey        String
+  sourceClubName       String
+  sourceShotIndex      Int
+  sourceRowNumber      Int
+  recordedAt          DateTime?
+  fileHash             String
+  originalFilename     String
+  adapterVersion       String
+  importedAt           DateTime @default(now())
+  rawValues            Json
+  latestSource         Json?
+  importReceipts       Json?
+  ballSpeedMph         Float?
+  clubSpeedMph         Float?
+  smashFactor          Float?
+  launchAngleDegrees   Float?
+  launchDirectionDegrees Float?
+  spinRateRpm          Float?
+  spinAxisDegrees      Float?
+  backSpinRpm          Float?
+  sideSpinRpm          Float?
+  apexHeightYards      Float?
+  carryDistanceYards   Float?
+  totalDistanceYards   Float?
+  offlineDistanceYards Float?
+  landingAngleDegrees  Float?
+  clubPathDegrees      Float?
+  faceAngleDegrees     Float?
+  attackAngleDegrees   Float?
+  dynamicLoftDegrees   Float?
+  impactHorizontalMm   Float?
+  impactVerticalMm     Float?
+
+  @@unique([sessionStartedAtUtc, clubId, sourceShotIndex])
+  @@unique([fileHash, sourceRowNumber])
+  @@index([sessionId, sourceRowNumber])
+  @@index([clubId])
+  @@index([sourceType, sourceClubKey, importedAt])
+}

@@ -1,0 +1,11 @@
+schema: spec-driven
+context: |
+  The canonical requirements describe verified current behavior. Planned product scope lives in the development roadmap until implemented and verified.
+  The application is self-hosted and single-user. Preserve local data ownership and support for SQLite and original CSV archives.
+rules:
+  proposal:
+    - Identify overlapping capabilities and requirements, if any.
+  specs:
+    - Use observable requirements and measurable scenarios.
+  tasks:
+    - Include verification mapped to affected requirements.
