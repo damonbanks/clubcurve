@@ -1,16 +1,19 @@
-import { format } from "date-fns";
 import Link from "next/link";
+import { PerformanceFilters } from "@/components/performance-filters";
+import { MissingMeasurement } from "@/components/missing-measurement";
 import { PerformanceChart } from "@/components/performance-chart";
+import { PerformanceComparison } from "@/components/performance-comparison";
 import { PerformanceMetrics } from "@/components/performance-metrics";
 import { Card } from "@/components/ui/card";
-import { formatOffline, isPeriod, periods } from "@/domain/performance";
+import {
+  formatOffline,
+  formatPerformanceDates,
+  isPeriod,
+  periods,
+} from "@/domain/performance";
 import { getPerformance } from "@/server/performance";
 
 export const dynamic = "force-dynamic";
-
-function filterHref(range: string, club?: string) {
-  return `/?${new URLSearchParams({ range, ...(club ? { club } : {}) })}`;
-}
 
 export default async function HomePage({
   searchParams,
@@ -26,22 +29,22 @@ export default async function HomePage({
   const tiles = [
     {
       label: "Carry",
-      metric: data.metrics.carryDistanceYards,
+      key: "carryDistanceYards",
       format: (value: number) => value.toFixed(1),
     },
     {
       label: "Total",
-      metric: data.metrics.totalDistanceYards,
+      key: "totalDistanceYards",
       format: (value: number) => value.toFixed(1),
     },
     {
       label: "Offline distance",
-      metric: data.metrics.offlineDistanceYards,
+      key: "offlineDistanceYards",
       format: formatOffline,
     },
-  ];
+  ] as const;
   const sharedCoverage = tiles.every(
-    ({ metric }) => metric.count === data.shotCount,
+    ({ key }) => data.metrics[key].count === data.shotCount,
   );
 
   return (
@@ -49,41 +52,25 @@ export default async function HomePage({
       <div className="page-heading performance-heading">
         <div>
           <h1>Club performance</h1>
-          <p>
-            {format(data.window.start, "MMM d, yyyy")} –{" "}
-            {format(data.window.today, "MMM d, yyyy")}
-          </p>
+          <div className="performance-windows">
+            <p>
+              <strong>Current</strong>{" "}
+              {formatPerformanceDates(data.window.start, data.window.end)}
+            </p>
+            <p>
+              <strong>Previous</strong>{" "}
+              {formatPerformanceDates(
+                data.window.previous.start,
+                data.window.previous.end,
+              )}
+            </p>
+          </div>
         </div>
-      </div>
-      <div className="performance-filters">
-        {data.clubs.length > 0 && (
-          <nav className="club-strip" aria-label="Club selection">
-            {data.clubs.map((choice) => (
-              <Link
-                key={choice.clubId}
-                className="filter-choice"
-                aria-current={
-                  choice.clubId === data.activeClub?.clubId ? "true" : undefined
-                }
-                href={filterHref(period, choice.clubId)}
-              >
-                {choice.clubName}
-              </Link>
-            ))}
-          </nav>
-        )}
-        <nav className="period-strip" aria-label="Date range">
-          {Object.entries(periods).map(([key, choice]) => (
-            <Link
-              key={key}
-              className="filter-choice"
-              aria-current={key === period ? "true" : undefined}
-              href={filterHref(key, data.activeClub?.clubId)}
-            >
-              {choice.label}
-            </Link>
-          ))}
-        </nav>
+        <PerformanceFilters
+          clubs={data.clubs}
+          clubId={data.activeClub?.clubId}
+          period={period}
+        />
       </div>
       {data.activeClub ? (
         <>
@@ -105,27 +92,39 @@ export default async function HomePage({
                 className="performance-metrics"
                 aria-label="Average distances"
               >
-                {tiles.map(({ label, metric, format: display }) => (
-                  <div className="performance-metric" key={label}>
-                    <dt>{label}</dt>
-                    <dd>
-                      <span className="performance-value">
-                        {metric.value === null ? (
-                          "Unavailable"
-                        ) : (
-                          <>
-                            {display(metric.value)} <span>yd</span>
-                          </>
-                        )}
-                      </span>
-                      {!sharedCoverage && (
-                        <span className="performance-measured">
-                          {metric.count} of {data.shotCount} shots measured
+                {tiles.map(({ key, label, format: display }) => {
+                  const metric = data.metrics[key];
+                  const previousMetric = data.previous.metrics[key];
+                  return (
+                    <div className="performance-metric" key={key}>
+                      <dt>{label}</dt>
+                      <dd>
+                        <span className="performance-value">
+                          {metric.value === null ? (
+                            <MissingMeasurement />
+                          ) : (
+                            <>
+                              {display(metric.value)} <span>yd</span>
+                            </>
+                          )}
                         </span>
-                      )}
-                    </dd>
-                  </div>
-                ))}
+                        {!sharedCoverage && (
+                          <span className="performance-measured">
+                            {metric.count} of {data.shotCount} shots measured
+                          </span>
+                        )}
+                        <PerformanceComparison
+                          metric={key}
+                          current={metric.value}
+                          previous={previousMetric.value}
+                          measured={previousMetric.count}
+                          shotCount={data.previous.shotCount}
+                          directional={key === "offlineDistanceYards"}
+                        />
+                      </dd>
+                    </div>
+                  );
+                })}
               </dl>
             </Card>
             <Card
@@ -147,6 +146,7 @@ export default async function HomePage({
             metrics={data.metrics}
             shotCount={data.shotCount}
             smashSources={data.smashSources}
+            previous={data.previous}
           />
         </>
       ) : (

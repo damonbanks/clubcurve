@@ -7,7 +7,7 @@ One Next.js App Router process serves the dashboard, practice history, and impor
 | Import UI and endpoints | Queue CSVs, validate multipart requests, preview metadata and measurements, and collect confirmations. |
 | Vendor adapters | Detect exports and normalize measurements, units, directions, and missing values. |
 | Import service | Resolve clubs and session metadata, compare shot identities, archive source files, and commit SQLite transactions. |
-| Dashboard | Read normalized shots for a physical club and local-calendar window. Render server-side metric summaries and send aggregated distance buckets to Recharts. |
+| Dashboard | Read normalized shots for one physical club across the current and previous local-day windows. Render separate server-side metric summaries and send aligned distance buckets to Recharts. |
 | Practice history | Group shots into session summaries for provenance and import follow-up. |
 | Metric definitions and analytics | Define canonical measurements and derive shot-level metrics and consistency from the available observations. |
 

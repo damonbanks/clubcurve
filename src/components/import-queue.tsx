@@ -1,5 +1,7 @@
 "use client";
 
+import { MissingMeasurement } from "./missing-measurement";
+
 import { Card } from "./ui/card";
 
 import Link from "next/link";
@@ -641,8 +643,17 @@ function PreviewView({
                     {conflict.differences.map((difference) => (
                       <li key={difference.key}>
                         {metricDefinitions[difference.key].label}:{" "}
-                        {formatMetric(difference.key, difference.current)} →{" "}
-                        {formatMetric(difference.key, difference.incoming)}
+                        {difference.current === null ? (
+                          <MissingMeasurement />
+                        ) : (
+                          formatMetric(difference.key, difference.current)
+                        )}{" "}
+                        →{" "}
+                        {difference.incoming === null ? (
+                          <MissingMeasurement />
+                        ) : (
+                          formatMetric(difference.key, difference.incoming)
+                        )}
                       </li>
                     ))}
                   </ul>

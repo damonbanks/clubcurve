@@ -1,10 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { MissingMeasurement } from "./missing-measurement";
+import { DashboardSelect } from "./ui/dashboard-select";
 import {
   Bar,
-  BarChart,
   CartesianGrid,
+  ComposedChart,
+  Line,
   Rectangle,
   ResponsiveContainer,
   Tooltip,
@@ -14,60 +17,139 @@ import {
 } from "recharts";
 import type { PerformanceBucket } from "@/domain/performance";
 
-const series = [
-  { key: "base", label: "Carry", color: "accent", muted: "base" },
+const currentSeries = [
+  { key: "base", label: "Current carry", color: "accent", muted: "base" },
   {
     key: "roll",
-    label: "Additional distance to total",
+    label: "Current distance to total",
     color: "roll",
     muted: "extension",
   },
   {
     key: "carryBeyondTotal",
-    label: "Carry beyond total",
+    label: "Current carry beyond total",
     color: "short",
     muted: "extension",
   },
-  { key: "totalOnly", label: "Total only", color: "total-only", muted: "base" },
+  {
+    key: "totalOnly",
+    label: "Current total only",
+    color: "total-only",
+    muted: "base",
+  },
 ] as const;
 
+const previousSeries = [
+  {
+    key: "carry",
+    label: "Previous carry",
+    color: "previous-carry",
+    dash: "2 4",
+  },
+  {
+    key: "total",
+    label: "Previous total",
+    color: "previous-total",
+    dash: "7 4",
+  },
+] as const;
+
+function hasDistances({
+  carry,
+  total,
+}: Pick<PerformanceBucket, "carry" | "total">) {
+  return carry !== null || total !== null;
+}
+
 function yards(value: number | null) {
-  return value === null ? "Unavailable" : `${value.toFixed(1)} yd`;
+  return value === null ? <MissingMeasurement /> : `${value.toFixed(1)} yd`;
+}
+
+function BucketDetails({
+  period,
+  bucket,
+}: {
+  period: "Current" | "Previous";
+  bucket: PerformanceBucket["previous"];
+}) {
+  return (
+    <div className="performance-bucket-detail">
+      <div>
+        <strong>{period}</strong> <span>{bucket.dates}</span>
+      </div>
+      <div className="performance-bucket-distances">
+        <span>
+          Carry <strong>{yards(bucket.carry)}</strong>
+        </span>
+        <span>
+          Total <strong>{yards(bucket.total)}</strong>
+        </span>
+      </div>
+      {hasDistances(bucket) && (
+        <div className="performance-measured">
+          {bucket.paired
+            ? `${bucket.paired} of ${bucket.shots} shots with both distances`
+            : `${bucket.shots} ${bucket.shots === 1 ? "shot" : "shots"}`}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function PerformanceChart({ points }: { points: PerformanceBucket[] }) {
   const [selectedKey, setSelectedKey] = useState<string>();
   const measured = points.filter(
-    (point) => point.carry !== null || point.total !== null,
+    (point) => hasDistances(point) || hasDistances(point.previous),
   );
   const byKey = new Map(measured.map((point) => [point.key, point]));
-  const selected = (selectedKey && byKey.get(selectedKey)) || measured.at(-1);
+  const latestCurrent = measured.findLast(hasDistances);
+  const selected =
+    (selectedKey && byKey.get(selectedKey)) || latestCurrent || measured.at(-1);
   if (!selected) {
     return (
       <p className="chart-empty">
-        No carry or total measurements in this date range.
+        No carry or total measurements in either period.
       </p>
     );
   }
 
   const dateLabels = new Map(points.map((point) => [point.key, point.label]));
-  const visibleSeries = series.filter(
-    ({ key }) =>
-      key === "base" ||
-      key === "roll" ||
-      measured.some((point) => point[key] !== null),
+  const visibleCurrent = currentSeries.filter(({ key }) =>
+    measured.some((point) => point[key] !== null),
+  );
+  const visiblePrevious = previousSeries.filter(({ key }) =>
+    measured.some((point) => point.previous[key] !== null),
   );
 
   return (
     <>
       <ul className="performance-legend" aria-label="Chart legend">
-        {visibleSeries.map(({ key, label, color }) => (
+        {visibleCurrent.map(({ key, label, color }) => (
           <li key={key}>
             <span style={{ backgroundColor: `var(--chart-${color})` }} />
             {label}
           </li>
         ))}
+        {visiblePrevious.map(({ key, label, color }) => (
+          <li key={key}>
+            <span
+              className={`performance-legend-line ${key}`}
+              style={{ color: `var(--chart-${color})` }}
+            />
+            {label}
+          </li>
+        ))}
       </ul>
+      {!latestCurrent && (
+        <p className="performance-chart-note">
+          No carry or total measurements in the current period.
+        </p>
+      )}
+      {visiblePrevious.length === 0 && (
+        <p className="performance-chart-note">
+          No carry or total measurements in the previous period.
+        </p>
+      )}
       <div className="chart-frame">
         <ResponsiveContainer
           width="100%"
@@ -76,7 +158,7 @@ export function PerformanceChart({ points }: { points: PerformanceBucket[] }) {
           minHeight={0}
           initialDimension={{ width: 360, height: 280 }}
         >
-          <BarChart
+          <ComposedChart
             data={points}
             accessibilityLayer
             margin={{ top: 6, right: 16, bottom: 8, left: 4 }}
@@ -108,19 +190,13 @@ export function PerformanceChart({ points }: { points: PerformanceBucket[] }) {
                 if (!bucket) return null;
                 return (
                   <div className="performance-tooltip">
-                    <strong>{bucket.label}</strong>
-                    <div>Carry: {yards(bucket.carry)}</div>
-                    <div>Total: {yards(bucket.total)}</div>
-                    <div>
-                      {bucket.paired
-                        ? `${bucket.paired} of ${bucket.shots} shots with both distances`
-                        : `${bucket.shots} shots`}
-                    </div>
+                    <BucketDetails period="Current" bucket={bucket} />
+                    <BucketDetails period="Previous" bucket={bucket.previous} />
                   </div>
                 );
               }}
             />
-            {visibleSeries.map(({ key, label, color, muted }) => (
+            {visibleCurrent.map(({ key, label, color, muted }) => (
               <Bar
                 key={key}
                 dataKey={key}
@@ -148,14 +224,51 @@ export function PerformanceChart({ points }: { points: PerformanceBucket[] }) {
                 }}
               />
             ))}
-          </BarChart>
+            {visiblePrevious.map(({ key, label, color, dash }) => {
+              const stroke = `var(--chart-${color})`;
+              return (
+                <Line<PerformanceBucket, number | null>
+                  key={key}
+                  dataKey={(point) => point.previous[key]}
+                  name={label}
+                  stroke={stroke}
+                  strokeWidth={2}
+                  strokeDasharray={dash}
+                  connectNulls={false}
+                  activeDot={false}
+                  isAnimationActive={false}
+                  dot={({ cx, cy, payload }) => {
+                    const point = payload as PerformanceBucket;
+                    if (
+                      cx == null ||
+                      cy == null ||
+                      point.previous[key] === null
+                    )
+                      return null;
+                    return (
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={selected.key === point.key ? 6 : 4}
+                        fill={key === "carry" ? "var(--surface)" : stroke}
+                        stroke={stroke}
+                        strokeWidth={2}
+                        className="performance-bar"
+                        data-previous-distance={key}
+                        data-bucket-key={point.key}
+                        onClick={() => setSelectedKey(point.key)}
+                      />
+                    );
+                  }}
+                />
+              );
+            })}
+          </ComposedChart>
         </ResponsiveContainer>
       </div>
       <div className="performance-date-detail">
-        {measured.length === 1 ? (
-          <strong>{selected.label}</strong>
-        ) : (
-          <select
+        {measured.length > 1 && (
+          <DashboardSelect
             aria-label="Chart date"
             value={selected.key}
             onChange={(event) => setSelectedKey(event.target.value)}
@@ -165,15 +278,11 @@ export function PerformanceChart({ points }: { points: PerformanceBucket[] }) {
                 {label}
               </option>
             ))}
-          </select>
+          </DashboardSelect>
         )}
         <div className="performance-date-values" aria-live="polite">
-          <span>
-            <span>Carry</span> <strong>{yards(selected.carry)}</strong>
-          </span>
-          <span>
-            <span>Total</span> <strong>{yards(selected.total)}</strong>
-          </span>
+          <BucketDetails period="Current" bucket={selected} />
+          <BucketDetails period="Previous" bucket={selected.previous} />
         </div>
       </div>
     </>

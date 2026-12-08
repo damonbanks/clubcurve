@@ -9,7 +9,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ImportOptions } from "@/domain/import-api";
 import { sessionTime } from "@/server/session-time";
 
@@ -185,6 +185,41 @@ describe("Square import persistence", () => {
       report: { added: 2 },
     });
     expect(await readdir(directory)).toHaveLength(1);
+  });
+
+  it("compares shots from the selected club across two adjacent windows", async () => {
+    const { getPerformance } = await import("@/server/performance");
+    for (const [date, carry] of [
+      ["2026-10-08", "190"],
+      ["2026-10-09", "140"],
+      ["2026-11-08", "150"],
+    ]) {
+      expect(
+        await imports.commitImport(
+          request({
+            club: "Comparison Iron",
+            carry,
+            includeNewClub: true,
+            options: { startedAtLocal: `${date}T00:00` },
+          }),
+        ),
+      ).toMatchObject({ status: 200 });
+    }
+    const club = await db.getDb().shot.findFirstOrThrow({
+      where: { clubName: "Comparison Iron" },
+      select: { clubId: true },
+    });
+    vi.setSystemTime(new Date("2026-12-07T19:00:00Z"));
+    try {
+      const performance = await getPerformance("1m", club.clubId);
+      expect(performance.activeClub?.clubName).toBe("Comparison Iron");
+      expect(performance.shotCount).toBe(1);
+      expect(performance.previous.shotCount).toBe(1);
+      expect(performance.metrics.carryDistanceYards.value).toBe(150);
+      expect(performance.previous.metrics.carryDistanceYards.value).toBe(140);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reads saved Square club measurements using the effective import's confirmations", async () => {

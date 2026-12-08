@@ -90,28 +90,30 @@ test("imports a session, discovers clubs and replays the same file without write
   await expect(
     page.getByRole("heading", { name: "Club performance", exact: true }),
   ).toBeVisible();
-  const clubs = page.getByRole("navigation", { name: "Club selection" });
-  await clubs.getByRole("link", { name: "Utility Iron", exact: true }).click();
+  const clubs = page.getByRole("combobox", { name: "Club", exact: true });
+  const [utilityIron] = await clubs.selectOption({ label: "Utility Iron" });
   const summary = page.getByRole("region", { name: "Utility Iron averages" });
   await expect(summary).toContainText("1 shot");
   const chart = page.getByRole("region", { name: "Distance over time" });
   await expect(chart).toContainText("Average yards by day");
   await expect(chart.locator(".recharts-bar-rectangle")).not.toHaveCount(0);
-  const range = page.getByRole("navigation", { name: "Date range" });
+  const range = page.getByRole("combobox", { name: "Date range" });
   for (const [label, unit] of [
     ["3 months", "week"],
     ["6 months", "week"],
     ["1 year", "month"],
   ]) {
-    await range.getByRole("link", { name: label, exact: true }).click();
+    await range.selectOption({ label });
     await expect(chart).toContainText(`Average yards by ${unit}`);
-    await expect(
-      clubs.getByRole("link", { name: "Utility Iron", exact: true }),
-    ).toHaveAttribute("aria-current", "true");
+    await expect(clubs).toHaveValue(utilityIron);
   }
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await expect(chart).toBeVisible();
+    const rangeBox = (await range.boundingBox())!;
+    const clubBox = (await clubs.boundingBox())!;
+    expect(clubBox.y).toBeCloseTo(rangeBox.y, 0);
+    expect(clubBox.x).toBeGreaterThanOrEqual(rangeBox.x + rangeBox.width);
     const visibleMetrics = await page
       .locator(".performance-metric")
       .evaluateAll((cards) =>
@@ -208,9 +210,8 @@ test("shows a desktop workspace and inspects chart dates by touch or keyboard", 
   await page.setViewportSize({ width: 1280, height: 850 });
   await page.goto("/");
   await page
-    .getByRole("navigation", { name: "Club selection" })
-    .getByRole("link", { name: "Testing Hybrid" })
-    .click();
+    .getByRole("combobox", { name: "Club", exact: true })
+    .selectOption({ label: "Testing Hybrid" });
   const chart = page.getByRole("region", { name: "Distance over time" });
   const summary = page.getByRole("region", { name: "Testing Hybrid averages" });
   const chartDate = chart.getByRole("combobox", { name: "Chart date" });
@@ -282,8 +283,8 @@ test("shows metrics with measured coverage and updates them with the club and pe
 
   await page.setViewportSize({ width: 1280, height: 850 });
   await page.goto("/");
-  const clubs = page.getByRole("navigation", { name: "Club selection" });
-  await clubs.getByRole("link", { name: "Metrics Iron" }).click();
+  const clubs = page.getByRole("combobox", { name: "Club", exact: true });
+  await clubs.selectOption({ label: "Metrics Iron" });
   const accuracy = page.getByRole("region", {
     name: "Accuracy and consistency",
   });
@@ -296,22 +297,30 @@ test("shows metrics with measured coverage and updates them with the club and pe
   await expect(metric("Carry standard deviation")).toContainText("14.1 yd");
   await expect(metric("Average face-to-path")).toContainText("-3.0°");
   await expect(metric("Average face-to-path")).toContainText("1 of 2 shots");
-  await expect(metric("Face-to-path standard deviation")).toContainText(
-    "Unavailable",
-  );
+  await expect(
+    metric("Face-to-path standard deviation")
+      .locator("dd > strong")
+      .getByText("--", { exact: true }),
+  ).toBeVisible();
   await expect(metric("Average smash factor")).toContainText("1.45");
   await expect(metric("Average smash factor")).toContainText(
     "1 reported · 1 calculated",
   );
 
-  await page.getByRole("link", { name: "3 months", exact: true }).click();
+  const range = page.getByRole("combobox", { name: "Date range" });
+  await range.selectOption("3m");
   await expect(metric("Average face-to-path")).toContainText("1.0°");
   await expect(metric("Average face-to-path")).toContainText("2 of 3 shots");
   await expect(metric("Face-to-path standard deviation")).toContainText("5.7°");
 
   await page.setViewportSize({ width: 320, height: 800 });
-  await clubs.getByRole("link", { name: "Metrics Wedge" }).click();
-  await expect(metric("Average face-to-path")).toContainText("Unavailable");
+  await clubs.selectOption({ label: "Metrics Wedge" });
+  await expect(range).toHaveValue("3m");
+  await expect(
+    metric("Average face-to-path")
+      .locator("dd > strong")
+      .getByText("--", { exact: true }),
+  ).toBeVisible();
   await expect(metric("Average face-to-path")).toContainText("0 of 1 shot");
   await expect(delivery).toBeVisible();
   await expect(

@@ -1,9 +1,11 @@
+import { MissingMeasurement } from "./missing-measurement";
+import {
+  formatPerformanceMetric,
+  PerformanceComparison,
+} from "./performance-comparison";
 import { Card } from "@/components/ui/card";
 import type { summarizePerformance } from "@/domain/performance";
-import {
-  analyticsMetricDefinitions,
-  type AnalyticsMetric,
-} from "@/domain/shot-analytics";
+import type { AnalyticsMetric } from "@/domain/shot-analytics";
 
 type SummaryRow = {
   key: AnalyticsMetric;
@@ -64,21 +66,14 @@ const groups: readonly {
   },
 ];
 
-function formatValue(key: AnalyticsMetric, value: number | null) {
-  if (value === null) return "Unavailable";
-  const { unit, maximumFractionDigits } = analyticsMetricDefinitions[key];
-  const formatted = value.toFixed(maximumFractionDigits);
-  if (unit === "°") return `${formatted}°`;
-  return unit ? `${formatted} ${unit}` : formatted;
-}
-
 export function PerformanceMetrics({
   metrics,
   shotCount,
   smashSources,
+  previous,
 }: Pick<
   ReturnType<typeof summarizePerformance>,
-  "metrics" | "shotCount" | "smashSources"
+  "metrics" | "shotCount" | "smashSources" | "previous"
 >) {
   return (
     <div className="performance-details">
@@ -96,11 +91,21 @@ export function PerformanceMetrics({
               const value = deviation
                 ? summary.sampleStandardDeviation
                 : summary.value;
+              const previousSummary = previous.metrics[key];
+              const previousValue = deviation
+                ? previousSummary.sampleStandardDeviation
+                : previousSummary.value;
               return (
                 <div className="performance-detail-metric" key={label}>
                   <dt>{label}</dt>
                   <dd>
-                    <strong>{formatValue(key, value)}</strong>
+                    <strong>
+                      {value === null ? (
+                        <MissingMeasurement />
+                      ) : (
+                        formatPerformanceMetric(key, value)
+                      )}
+                    </strong>
                     <span className="performance-measured">
                       {summary.count} of {shotCount}{" "}
                       {shotCount === 1 ? "shot" : "shots"}
@@ -111,6 +116,18 @@ export function PerformanceMetrics({
                         {smashSources.calculated} calculated
                       </span>
                     )}
+                    <PerformanceComparison
+                      metric={key}
+                      current={value}
+                      previous={previousValue}
+                      measured={previousSummary.count}
+                      shotCount={previous.shotCount}
+                      smashSources={
+                        key === "smashFactor"
+                          ? previous.smashSources
+                          : undefined
+                      }
+                    />
                   </dd>
                 </div>
               );

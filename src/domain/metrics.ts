@@ -145,7 +145,7 @@ export function emptyShotMetrics(): ShotMetrics {
 }
 
 export function formatMetric(key: MetricKey, value: number | null): string {
-  if (value === null) return "Unavailable";
+  if (value === null) return "--";
 
   const { unit, maximumFractionDigits } = metricDefinitions[key];
   const number = new Intl.NumberFormat("en-US", {

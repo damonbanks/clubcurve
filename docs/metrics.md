@@ -1,6 +1,6 @@
 # Shot metrics
 
-The metric registry in `src/domain/metrics.ts` supplies the canonical names, units, labels, descriptions, and display precision. Every measurement is nullable. The dashboard displays a metric without measurements as **Unavailable**. A confirmed zero remains a numeric reading.
+The metric registry in `src/domain/metrics.ts` supplies the canonical names, units, labels, descriptions, and display precision. Every measurement is nullable. The dashboard displays `--` for a metric without measurements. A confirmed zero remains a numeric reading.
 
 | Unit | Canonical fields |
 | --- | --- |
@@ -17,7 +17,9 @@ Square target-line values use left as negative and right as positive. For exampl
 
 Dashboard metrics are arithmetic means of the available measurements across all selected shots. The offline mean is signed, so left and right observations can offset one another. The dashboard displays each metric's measured count alongside the total shot count.
 
-The date chart uses paired carry and total measurements where available for a bucket. The stacked difference connects the two means without double-counting carry. Empty buckets render without a bar. See the [dashboard spec](../openspec/specs/performance-dashboard/spec.md) for the rolling ranges and bucket granularity.
+The dashboard compares rolling windows of 30, 90, 180, or 365 local days, including today, with the immediately preceding span of equal length. Each period uses its own shot and observation counts. Metric changes subtract the unrounded previous value from the unrounded current value and use the metric's display precision. A change requires a value in both periods.
+
+The distance chart uses paired carry and total measurements where available within each period's bucket. Current stacked bars show the interval between the two means without double-counting carry. Previous values align by shifting each current bucket's in-window dates back by the selected day count. Positions without a measurement leave a gap in that series. See the [dashboard spec](../openspec/specs/performance-dashboard/spec.md) for bucket granularity.
 
 ## Derived metrics and consistency
 

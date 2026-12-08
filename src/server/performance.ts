@@ -113,7 +113,7 @@ export async function getPerformance(period: Period, clubId?: string) {
   const shots = activeClub
     ? await readPerformanceShots(
         activeClub.clubId,
-        new Date(window.start.getTime()),
+        new Date(window.previous.start.getTime()),
         new Date(window.end.getTime()),
       )
     : [];
