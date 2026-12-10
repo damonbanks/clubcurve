@@ -1,7 +1,17 @@
 import type { Shot } from "@/generated/prisma/client";
-import { getDb, initializeDb } from "./db";
+import { getDb, initializeDb, queueDbWrite } from "./db";
 
 type ClubSummary = { id: string; name: string; shotCount: number };
+
+export function deleteSession(sessionId: string) {
+  return queueDbWrite(async () => {
+    if (typeof sessionId !== "string" || sessionId.length === 0) {
+      throw new Error("A session ID is required");
+    }
+    await initializeDb();
+    return getDb().shot.deleteMany({ where: { sessionId } });
+  });
+}
 
 function summarizeSession(
   shot: Pick<

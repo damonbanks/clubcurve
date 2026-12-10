@@ -15,6 +15,93 @@ async function preview(page: Page, filename: string, bytes: Buffer) {
   ).toBeVisible();
 }
 
+test("remembers the dashboard club and refreshes history and performance after deletion", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const empty = page.getByRole("heading", { name: "No shots yet" });
+  const startedEmpty = await empty.isVisible();
+  const day = format(new TZDate(Date.now(), "America/Denver"), "d MMM. yyyy");
+  const sessions = [];
+  for (const [hour, club] of [
+    ["11", "Delete Test Iron"],
+    ["12", "Delete Test Wedge"],
+  ]) {
+    const response = await page.request.post("/api/imports/commit", {
+      multipart: {
+        file: {
+          name: `${club}.csv`,
+          mimeType: "text/csv",
+          buffer: Buffer.from(
+            `Dates,${hour}:23 ${day},Place,Practice\nClub,Index,Carry(yd),Total(yd),Offline(yd)\n${club},0,100,110,L8\n`,
+          ),
+        },
+        options: "{}",
+      },
+    });
+    expect(response.ok()).toBeTruthy();
+    const { sessionId } = await response.json();
+    sessions.push(`/sessions/${sessionId}`);
+  }
+  const [ironSession, wedgeSession] = sessions;
+
+  await page.goto("/");
+  const club = page.getByRole("combobox", { name: "Club", exact: true });
+  const range = page.getByRole("combobox", { name: "Date range" });
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  const ironId = await club
+    .getByRole("option", { name: "Delete Test Iron" })
+    .getAttribute("value");
+  const [wedgeId] = await club.selectOption({ label: "Delete Test Wedge" });
+  await expect(club).toHaveValue(wedgeId);
+  await range.selectOption("3m");
+  await expect(club).toHaveValue(wedgeId);
+  await expect(page).toHaveURL(/range=3m/);
+  await nav.getByRole("link", { name: "Sessions", exact: true }).click();
+  await nav.getByRole("link", { name: "Performance", exact: true }).click();
+  await expect(club).toHaveValue(wedgeId);
+  await expect(range).toHaveValue("1m");
+  await page.goto(`/?club=${ironId}`);
+  await expect(club).toHaveValue(ironId!);
+  await page.goto("/?club=unavailable");
+  await expect(club).toHaveValue(wedgeId);
+
+  await nav.getByRole("link", { name: "Sessions", exact: true }).click();
+  await page.locator(`a[href="${wedgeSession}"]`).click();
+  const deleteButton = page.getByRole("button", { name: "Delete session" });
+  const confirmation = page.getByRole("dialog", {
+    name: "Delete this session?",
+  });
+  await deleteButton.click();
+  await confirmation.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirmation).toBeHidden();
+  await expect(page.getByText("Delete Test Wedge · 1")).toBeVisible();
+  await deleteButton.click();
+  await confirmation.getByRole("button", { name: "Delete session" }).click();
+  await expect(page).toHaveURL(/\/sessions$/);
+  await expect(page.locator(`a[href="${wedgeSession}"]`)).toHaveCount(0);
+  await expect(page.locator(`a[href="${ironSession}"]`)).toBeVisible();
+  await nav.getByRole("link", { name: "Performance", exact: true }).click();
+  await expect(
+    club.getByRole("option", { name: "Delete Test Wedge" }),
+  ).toHaveCount(0);
+  if (startedEmpty) {
+    await expect(club).toHaveValue(ironId!);
+    await expect(
+      page.getByRole("region", { name: "Delete Test Iron averages" }),
+    ).toContainText("1 shot");
+  }
+  const oldDetail = await page.goto(wedgeSession);
+  expect(oldDetail?.status()).toBe(404);
+
+  await page.goto(ironSession);
+  await deleteButton.click();
+  await confirmation.getByRole("button", { name: "Delete session" }).click();
+  await expect(page).toHaveURL(/\/sessions$/);
+  await nav.getByRole("link", { name: "Performance", exact: true }).click();
+  if (startedEmpty) await expect(empty).toBeVisible();
+});
+
 test("imports a session, discovers clubs and replays the same file without writes", async ({
   page,
 }) => {

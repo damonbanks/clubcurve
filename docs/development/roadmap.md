@@ -4,9 +4,9 @@ This inventory retains the original delivery scope. Accepted current behavior an
 
 | Area | Accepted and implemented | Carried forward |
 | --- | --- | --- |
-| CSV ingestion and clubs | Square Golf adapter, multi-file preview, dynamic physical clubs, date and timezone confirmation, recoverable row issues, provenance and raw archives, idempotent replay, and overlap review. | Import deletion and reprocessing. |
+| CSV ingestion and clubs | Square Golf adapter, multi-file preview, dynamic physical clubs, date and timezone confirmation, recoverable row issues, provenance and raw archives, idempotent replay, overlap review, and session deletion with CSV retention. | Import reprocessing. |
 | Shot measurements | Canonical nullable names and units, directional normalization, raw values, Square club-delivery availability, face-to-path, absolute offline distance, roll, and reported or calculated smash factor. | Verify the remaining Square CSV units and sign conventions as source evidence becomes available. |
-| Performance dashboard | Club and rolling-period filters, distance trends, previous-period comparisons, shot-weighted accuracy and club delivery summaries, and sample standard deviations with observation counts. | Session and club comparisons, practice frequency, consistency trends, further statistics, session-weighted alternatives, moving averages, and additional or custom periods. |
+| Performance dashboard | Club and rolling-period filters, remembered club selection, distance trends, previous-period comparisons, shot-weighted accuracy and club delivery summaries, and sample standard deviations with observation counts. | Session and club comparisons, practice frequency, consistency trends, further statistics, session-weighted alternatives, moving averages, and additional or custom periods. |
 | Advanced analysis | Covered by future capability changes. | Carry-versus-reported-offline dispersion, distributions, club gapping and percentile overlap, historical targets, shot quality thresholds, manual overrides, inclusion controls, and display preferences. |
 | Operations | Local Docker/SQLite, health, structured logs, deployment instructions, and persistent source files. | Transactionally consistent backup and restore scripts, restore rehearsal on another host, and additional overlap and operational hardening. |
 

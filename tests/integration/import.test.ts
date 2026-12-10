@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   mkdir,
   mkdtemp,
@@ -12,6 +13,13 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ImportOptions } from "@/domain/import-api";
 import { sessionTime } from "@/server/session-time";
+
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  redirect: (path: string) => {
+    throw new Error(`Redirected to ${path}`);
+  },
+}));
 
 const header =
   "Club,Index,Ball Speed(mph),Launch Direction,Launch Angle,Spin Rate,Spin Axis,Back Spin,Side Spin,Apex(yd),Carry(yd),Total(yd),Offline(yd),Landing Angle,Club Path,Face Angle,Attack Angle,Dynamic Loft,ImpactHorizontal,ImpactVertical,ClubSpeed,SmashFactor";
@@ -310,6 +318,86 @@ describe("Square import persistence", () => {
     );
     expect(await store.findUnique({ where: { id: second.id } })).toMatchObject(
       legacyZeros,
+    );
+  });
+  it("deletes only the selected session and allows its archived CSV to be re-imported", async () => {
+    const removed = request({ day: "20", club: "Deletion Iron", carry: "140" });
+    const kept = request({ day: "21", club: "Deletion Iron", carry: "160" });
+    const first = await imports.commitImport(removed);
+    const second = await imports.commitImport(kept);
+    if (!("report" in first) || !("report" in second))
+      throw new Error("Expected both imports to succeed");
+
+    const removedId = first.report.sessionId;
+    const keptId = second.report.sessionId;
+    const store = db.getDb().shot;
+    const keptRows = await store.findMany({ where: { sessionId: keptId } });
+    const { readPerformanceShots } = await import("@/server/performance");
+    const observations = () =>
+      readPerformanceShots(
+        keptRows[0].clubId,
+        new Date("2026-12-20T00:00:00Z"),
+        new Date("2026-12-23T00:00:00Z"),
+      );
+    expect(await observations()).toHaveLength(2);
+    await expect(sessions.deleteSession("")).rejects.toThrow(
+      "A session ID is required",
+    );
+    expect(await sessions.deleteSession(removedId)).toEqual({ count: 1 });
+    expect(await sessions.deleteSession(removedId)).toEqual({ count: 0 });
+    expect(await sessions.getSession(removedId)).toBeNull();
+    expect((await sessions.listSessions()).map(({ id }) => id)).not.toContain(
+      removedId,
+    );
+    expect(await store.findMany({ where: { sessionId: keptId } })).toEqual(
+      keptRows,
+    );
+    expect(await observations()).toMatchObject([{ carryDistanceYards: 160 }]);
+
+    const hash = createHash("sha256").update(removed.bytes).digest("hex");
+    expect(await readFile(join(dir, "imports", `${hash}.csv`))).toEqual(
+      Buffer.from(removed.bytes),
+    );
+    expect((await imports.previewImport(removed)).existingImport).toBeNull();
+    const restored = await imports.commitImport(removed);
+    expect(restored).toMatchObject({ status: 200, report: { added: 1 } });
+    if (!("report" in restored))
+      throw new Error("Expected re-import to succeed");
+    expect(restored.report.sessionId).not.toBe(removedId);
+    expect(await observations()).toHaveLength(2);
+  });
+
+  it("reports a failed deletion and can safely retry the action", async () => {
+    const imported = await imports.commitImport(
+      request({ day: "22", includeNewClub: true }),
+    );
+    if (!("report" in imported)) throw new Error("Expected import to succeed");
+    const { sessionId } = imported.report;
+    const client = db.getDb();
+    const { confirmSessionDeletion } =
+      await import("@/app/sessions/[sessionId]/actions");
+
+    await client.$executeRaw`
+      CREATE TEMP TRIGGER reject_test_deletion BEFORE DELETE ON "Shot"
+      WHEN OLD."sourceClubName" = 'Utility Iron'
+      BEGIN SELECT RAISE(ABORT, 'Test deletion failure'); END
+    `;
+    try {
+      await expect(confirmSessionDeletion(sessionId)).resolves.toContain(
+        "Please try again",
+      );
+      expect(await sessions.getSession(sessionId)).toMatchObject({
+        shotCount: 2,
+      });
+    } finally {
+      await client.$executeRaw`DROP TRIGGER reject_test_deletion`;
+    }
+    await expect(confirmSessionDeletion(sessionId)).rejects.toThrow(
+      "Redirected to /sessions",
+    );
+    expect(await sessions.getSession(sessionId)).toBeNull();
+    await expect(confirmSessionDeletion(sessionId)).rejects.toThrow(
+      "Redirected to /sessions",
     );
   });
 });

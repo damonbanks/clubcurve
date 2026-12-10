@@ -1,6 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useTransition } from "react";
+import { selectPerformanceClub } from "@/app/performance-actions";
 import { periods, type Period } from "@/domain/performance";
 import { DashboardSelect } from "./ui/dashboard-select";
 
@@ -16,17 +18,20 @@ function FilterSelect({
   value,
   options,
   onSelect,
+  disabled,
 }: {
   label: string;
   value: string;
   options: Option[];
   onSelect: (value: string) => void;
+  disabled: boolean;
 }) {
   return (
     <label className="dashboard-filter">
       <span>{label}</span>
       <DashboardSelect
         value={value}
+        disabled={disabled}
         onChange={(event) => onSelect(event.currentTarget.value)}
       >
         {options.map((option) => (
@@ -49,6 +54,7 @@ export function PerformanceFilters({
   period: Period;
 }) {
   const router = useRouter();
+  const [pending, startTransition] = useTransition();
 
   function updateFilters(range: string, club?: string) {
     const params = new URLSearchParams({ range });
@@ -62,17 +68,21 @@ export function PerformanceFilters({
         label="Date range"
         value={period}
         options={dateOptions}
+        disabled={pending}
         onSelect={(range) => updateFilters(range, clubId)}
       />
       {clubId && (
         <FilterSelect
           label="Club"
           value={clubId}
+          disabled={pending}
           options={clubs.map((club) => ({
             value: club.clubId,
             label: club.clubName,
           }))}
-          onSelect={(club) => updateFilters(period, club)}
+          onSelect={(club) => {
+            startTransition(() => selectPerformanceClub(club, period));
+          }}
         />
       )}
     </div>
