@@ -23,6 +23,14 @@ export function getDb(): PrismaClient {
 }
 
 let ready: Promise<void> | undefined;
+let pendingWrite: Promise<unknown> = Promise.resolve();
+
+export function queueDbWrite<T>(write: () => Promise<T>): Promise<T> {
+  // Serialize writes in this container to avoid SQLite lock inversion.
+  const result = pendingWrite.then(write);
+  pendingWrite = result.catch(() => undefined);
+  return result;
+}
 
 export function initializeDb(): Promise<void> {
   ready ??= (async () => {

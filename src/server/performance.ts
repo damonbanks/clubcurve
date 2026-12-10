@@ -100,7 +100,11 @@ export async function readPerformanceShots(
   });
 }
 
-export async function getPerformance(period: Period, clubId?: string) {
+export async function getPerformance(
+  period: Period,
+  clubId?: string,
+  savedClubId?: string,
+) {
   await initializeDb();
   const db = getDb();
   const clubs = await db.shot.findMany({
@@ -108,7 +112,10 @@ export async function getPerformance(period: Period, clubId?: string) {
     distinct: ["clubId"],
     orderBy: [{ clubName: "asc" }, { clubId: "asc" }],
   });
-  const activeClub = clubs.find((club) => club.clubId === clubId) ?? clubs[0];
+  const activeClub =
+    clubs.find((club) => club.clubId === clubId) ??
+    clubs.find((club) => club.clubId === savedClubId) ??
+    clubs[0];
   const window = rollingWindow(period, defaultTimezone);
   const shots = activeClub
     ? await readPerformanceShots(

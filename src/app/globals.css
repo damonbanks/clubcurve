@@ -271,6 +271,16 @@
     border-color: var(--primary-hover);
   }
 
+  .button-danger,
+  .button-danger:not(:disabled):hover {
+    color: var(--error-foreground);
+    border-color: var(--error-border);
+  }
+
+  .button-danger:not(:disabled):hover {
+    background: var(--error-surface);
+  }
+
   .button-small {
     min-height: 2.1rem;
     padding: 0.35rem 0.55rem;
@@ -404,6 +414,34 @@
 
   .session-heading {
     margin-bottom: 1.35rem;
+  }
+
+  .session-delete-dialog {
+    width: min(26rem, calc(100% - 2rem));
+    margin: auto;
+    padding: 1.25rem;
+    color: var(--foreground);
+  }
+
+  .session-delete-dialog::backdrop {
+    background: rgb(0 0 0 / 50%);
+  }
+
+  .session-delete-dialog form {
+    display: grid;
+    gap: 0.85rem;
+  }
+
+  .session-delete-dialog h2 {
+    font-size: 1.125rem;
+    font-weight: 650;
+  }
+
+  .session-delete-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
   }
   .section-heading h2,
   .dropzone h2,

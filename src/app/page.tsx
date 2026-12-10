@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { PerformanceFilters } from "@/components/performance-filters";
 import { MissingMeasurement } from "@/components/missing-measurement";
 import { PerformanceChart } from "@/components/performance-chart";
@@ -6,6 +7,7 @@ import { PerformanceComparison } from "@/components/performance-comparison";
 import { PerformanceMetrics } from "@/components/performance-metrics";
 import { Card } from "@/components/ui/card";
 import {
+  activeClubCookie,
   formatOffline,
   formatPerformanceDates,
   isPeriod,
@@ -25,6 +27,7 @@ export default async function HomePage({
   const data = await getPerformance(
     period,
     typeof club === "string" ? club : undefined,
+    (await cookies()).get(activeClubCookie)?.value,
   );
   const tiles = [
     {

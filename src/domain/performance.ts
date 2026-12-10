@@ -14,6 +14,8 @@ import {
   type ShotAnalyticsObservation,
 } from "./shot-analytics";
 
+export const activeClubCookie = "clubcurve-active-club";
+
 export const periods = {
   "1m": { label: "1 month", days: 30, unit: "day" },
   "3m": { label: "3 months", days: 90, unit: "week" },

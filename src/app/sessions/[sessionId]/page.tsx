@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { DeleteSessionButton } from "@/components/delete-session-button";
 import {
   formatSessionDate,
   formatSessionTime,
 } from "../../../components/session-format";
 import { getSession } from "../../../server/sessions";
+import { confirmSessionDeletion } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +18,8 @@ export default async function SessionPage({
   const { sessionId } = await params;
   const session = await getSession(sessionId);
   if (!session) notFound();
+  const date = formatSessionDate(session.startedAt, session.timezone);
+  const time = formatSessionTime(session.startedAt, session.timezone);
 
   return (
     <>
@@ -24,16 +28,18 @@ export default async function SessionPage({
       </Link>
       <div className="page-heading session-heading">
         <div>
-          <h1>{formatSessionDate(session.startedAt, session.timezone)}</h1>
+          <h1>{date}</h1>
           <p className="session-meta">
-            <time dateTime={session.startedAt}>
-              {formatSessionTime(session.startedAt, session.timezone)}
-            </time>
+            <time dateTime={session.startedAt}>{time}</time>
             {session.location && <span>{session.location}</span>}
             <span>{session.sourceName}</span>
             {session.sourceMode && <span>{session.sourceMode}</span>}
           </p>
         </div>
+        <DeleteSessionButton
+          sessionLabel={`${date} at ${time}`}
+          deleteAction={confirmSessionDeletion.bind(null, session.id)}
+        />
       </div>
       {session.notes && (
         <p className="session-notes detail-notes">{session.notes}</p>

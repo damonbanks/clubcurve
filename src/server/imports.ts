@@ -11,7 +11,7 @@ import { Prisma, type Shot } from "@/generated/prisma/client";
 import { parseImport } from "@/importers/registry";
 import type { NormalizedShot } from "@/importers/types";
 import { dataDirectory, defaultTimezone } from "./config";
-import { getDb, initializeDb } from "./db";
+import { getDb, initializeDb, queueDbWrite } from "./db";
 import { findImportReceipt, type ImportReceipt } from "./import-receipts";
 import { ImportRequestError, type ImportRequest } from "./import-request";
 import { logger } from "./logger";
@@ -276,14 +276,8 @@ type CommitResult =
   | { status: 200; report: ImportReport }
   | { status: 409 | 422; error: string; preview: ImportPreview };
 
-let pendingCommit: Promise<unknown> = Promise.resolve();
-
 export function commitImport(request: ImportRequest): Promise<CommitResult> {
-  // A single write queue avoids SQLite lock inversion and makes club resolution
-  // and receipt checks observe the preceding import inside the same container.
-  const result = pendingCommit.then(() => persistImport(request));
-  pendingCommit = result.catch(() => undefined);
-  return result;
+  return queueDbWrite(() => persistImport(request));
 }
 
 async function persistImport(request: ImportRequest): Promise<CommitResult> {
